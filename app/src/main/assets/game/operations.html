@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><meta name="theme-color" content="#152021"><title>Breakwater · Operations</title><link rel="stylesheet" href="operations.css"></head><body>
+<main id="shell">
+<section id="desk">
+<header><div class="brand"><i></i> NORTHLINE <b>/</b> GAMES</div><nav><button id="armory">Armory</button><button id="rooms">Multiplayer</button><button id="manual" aria-label="Field guide">?</button></nav></header>
+<section class="brief"><div class="eyebrow"><i></i> SQUAD OPERATIONS</div><h1>BREAK<span>WATER</span></h1><p id="brief"></p><div class="deployrow"><button class="accent" id="deploy">Deploy ▸</button><button id="setup">Select mission</button></div></section>
+<footer><div class="strip"><span>OPERATIONS</span><span id="wallet"></span></div><div id="modes"></div></footer>
+</section>
+<section id="battle" hidden><canvas id="arena"></canvas><div class="topbar"><div class="glass vital"><small>INTEGRITY</small><b id="health">100</b><i><em id="meter"></em></i></div><div class="glass"><small id="place"></small><b id="wave"></b></div><button id="pause" aria-label="Pause or leave">Ⅱ</button></div>
+<div id="notice"></div><div id="hint"></div>
+<div class="controls"><div id="moves"><div id="forwardrow"><button data-key="up">▲</button></div><button data-key="left">◀</button><button data-key="right">▶</button><div id="backrow"><button data-key="down">▼</button></div></div>
+<div class="inventory"><button data-op="kit">Medkit</button><button data-op="grenade">Grenade</button><button data-op="rocket">Rocket</button><button data-op="focus">Focus</button><button data-op="support">UAV</button><button data-op="revive">Revive</button></div>
+<div class="triggerpad"><div><button data-op="swap" id="switch">Switch</button><button data-op="reload" id="ammo">Reload</button></div><button id="fire">◎<small>FIRE</small></button></div></div>
+</section>
+<section id="overlay" hidden><article role="dialog" aria-modal="true" aria-labelledby="title"><div class="strip" id="kicker"></div><h2 id="title"></h2><div id="content"></div><div id="actions"></div></article></section></main>
+<script src="ops-context.js"></script><script src="ops-field.js"></script><script src="ops-rules.js"></script><script src="ops-data.js"></script><script src="ops-core.js"></script><script src="ops-render.js"></script><script src="ops-ui.js"></script></body></html>

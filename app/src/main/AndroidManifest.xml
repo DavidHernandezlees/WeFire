@@ -1,7 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application android:label="Breakwater" android:icon="@mipmap/ic_launcher"
-        android:allowBackup="false" android:usesCleartextTraffic="false" android:enableOnBackInvokedCallback="false"
+        android:allowBackup="false" android:usesCleartextTraffic="true" android:enableOnBackInvokedCallback="false"
         android:hardwareAccelerated="true" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <activity android:name="studio.northline.breakwater.RoomActivity" android:exported="false" android:screenOrientation="sensorLandscape"/>
         <activity android:name="studio.northline.breakwater.MainActivity"
             android:screenOrientation="sensorLandscape" android:exported="true"
             android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize">

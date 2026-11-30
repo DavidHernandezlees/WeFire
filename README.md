@@ -1,56 +1,68 @@
-# Breakwater
+# Breakwater for Android
 
-An original offline, single-player Android cover shooter. Defend a coastal relay by tracking airborne drones, firing from three cover positions, and moving when a jammer or carrier marks your position.
+Breakwater is an independently implemented cover shooter based on the campaign rules found in 全民突击 (WeFire) 4.34.0. Install [the signed APK](downloads/Breakwater.apk) on Android 8.1 or newer with a current Android System WebView. Open **Campaign → Deploy → Deploy** to play the first mission. Solo play and bot matches work offline without an account. On Windows, you can also open `app/src/main/assets/game/operations.html` in a modern browser.
 
-## Play
+## Campaign and reference coverage
 
-Download [Breakwater.apk](downloads/Breakwater.apk) and open it on an Android 8.1 (API 27) or newer device with a current Android System WebView. On Windows, you can drag the APK onto a running LDPlayer instance. Start **Breakwater**, select **First Light**, and tap **Deploy mission**. The Android app runs in landscape and requests no permissions.
+The supplied Android package identifies itself as `com.tencent.WeFire` version `4.34.0`. It is 733,957,483 bytes. The packaged Unity data identifies Unity 2017.4.40f1, and the ARM libraries include the IL2CPP runtime.
 
-| Action | Touch | Mouse or keyboard |
-| --- | --- | --- |
-| Aim | Tap or drag directly over the arena | Move the mouse |
-| Fire and expose the operator | Hold FIRE | Hold left click or Space |
-| Return to cover | Release FIRE | Release click or Space |
-| Change cover | Tap ‹ or › | A / D or arrow keys |
-| Reload | Tap the ammo counter | R |
-| Restore up to 40 integrity | Tap + while damaged | H |
-| Pause | Tap Ⅱ or press Android Back | P or Escape |
-
-An empty magazine triggers a reload. Ordinary drone fire hits an exposed operator. Jammers and the carrier can damage the marked cover position even while the operator is crouched. Each deployment includes one medkit. Leaving the app pauses a mission. Closing the app or choosing Campaign ends the current attempt.
-
-## Campaign
-
-| Mission | Encounter | Three-star goals |
-| --- | --- | --- |
-| First Light | Scouts and strikers over Kestrel Dock | Clear all waves, finish with at least 50% integrity, reach 45% accuracy |
-| Crosswind | Greywater Pier in a squall, with cover-marking jammers | Clear all waves, finish with at least 55% integrity, reach 50% accuracy |
-| Last Signal | The Beacon Nine carrier and its escort at dusk | Clear all waves, finish with at least 60% integrity, reach 55% accuracy |
-
-Clear a mission to unlock the next one. Your best star count for each mission and your sound setting are saved on the device.
-
-## Edit the game
-
-The Android activity hosts a local HTML Canvas game. Its JavaScript uses no frameworks, package managers, or remote services. The game also opens directly in a current desktop browser at `app/src/main/assets/game/index.html`. Browser and Android saves are independent.
-
-| File under app/src/main | Purpose |
+| Feature | What Breakwater implements |
 | --- | --- |
-| assets/game/engine.js | Mission definitions, drone types, aim, damage, waves, cover, scoring |
-| assets/game/render.js | Animated drones, operator, cover, lighting, weather, effects |
-| assets/game/app.js | Input, menus, audio synthesis, pause, and saving |
-| assets/game/index.html and style.css | Layout and controls |
-| assets/game/harbor.jpg | Original illustrated harbor backdrop shared by the three missions |
-| java/studio/northline/breakwater/MainActivity.java | Android lifecycle, landscape view, local asset loading |
+| Five campaign chapters | 12, 8, 6, 12, and 8 stages respectively. Each stage has four difficulty variants. |
+| 184 objective sets | Three star conditions per variant, time limits and failure conditions where defined, original stage titles and prerequisite stage IDs. Best stars persist on the device. |
+| Example missions | Normal 1-4 requires clearing the area, using a grenade, and destroying a transport. Normal 1-7 requires a clear, medkit use and at least 50% health. Hard 1-7 instead requires a four-elimination chain and 60% health alongside a clear. |
+| Combat space | 133 variants use relative cover and enemy positions calculated from their own client prefabs. Three use another difficulty of the same stage. The other 48 use an independently arranged arena. Coordinates are scaled to fit the new camera. |
+| Encounters | Enemy types, vehicles, protected cover, fuel drums, and selected boss behaviors use cues from stage descriptions. Actual wave order, spawn timing, damage, AI and scenery are reconstructed. |
+| Local progression | Earn credits and XP, upgrade three components for each gun, improve armor and mercenaries, and upgrade the mounted vehicle. Sweep a three-star mission for XP. |
+| Additional modes | Endless challenge with score banking, a four-wave co-op raid with revives, and team arena in cover or free-movement variants. Bot practice works offline. A private room server supports multiple players on one network. |
 
-## Build on Windows
+The Android host uses Java and the editable game uses JavaScript and Canvas. Original Unity models, animations, voices, cinematics, exact encounters, and the full original equipment and event catalogs are outside this build. The private room server runs its own match rules. Tencent account login, matchmaking, guilds, purchases, rankings, and other live services are outside its scope. The earlier three drone missions remain accessible through **Field guide → Coastal missions**.
 
-**Android Studio.** Open the folder containing `settings.gradle`. Install Android SDK Platform 35 and the build tools requested by Studio, then select **Build APK(s)**. The project uses Gradle 8.9 and Android Gradle Plugin 8.7.3. The first Gradle sync needs network access unless those dependencies are already cached. The resulting Android Studio debug APK is in `app/build/outputs/apk/debug/`.
+## Controls
 
-**Offline SDK build.** With Python 3.9+, JDK 17 or 21, Android SDK Platform 35 or 36, and stable Android Build-Tools installed locally, run this command in the project folder. Replace the SDK path with your installation.
+| Action | Mobile | Keyboard and mouse |
+| --- | --- | --- |
+| Aim, fire and return to cover | Touch or drag in the play area to aim. Hold FIRE to shoot and release to take cover. | Aim with the mouse. Hold the left button or Space to fire. |
+| Move | Left and right arrows change cover position. Arena free movement adds forward and back. | A/D or arrows. W/S in free movement. |
+| Weapons | Tap the weapon name to swap or the ammo count to reload. | Q to swap, R to reload. |
+| Consumables and support | Medkit, Grenade, Rocket, Focus and UAV buttons | H, G, T, F and U respectively |
+| Revive and pause | Tap Revive in co-op. The top-right pause button opens the operations menu. | E to revive. P or Escape to pause. |
+
+In cover mode, shooting exposes the operator. Enemy types can target a cover position or damage the barricade. In mounted stages, continuous fire builds heat. A medkit heals a wounded operator. Finishing a mission scores the three objectives independently.
+
+## Play together
+
+1. On a host computer with Node.js 18 or newer, run `node tools/room_server.js` in this folder. The server prints a private IPv4 address and listens on port 8787.
+2. Connect the players to the same network. In the Android app, open **Multiplayer** and enter that IPv4 address. Browser players can open the printed URL directly.
+3. Open **Multiplayer** on the host page. One player creates a room and shares the six-digit code. The other joins with the code. The room creator taps **Start match**.
+4. Co-op accepts two to four players. Arena supports 1v1, 2v2, 4v4 and 5v5. Empty arena slots use bots. A live room continues running while a player's menu is open.
+
+Offline campaign saves are stored in the app. Browser and private-host pages have separate local storage.
+
+## Edit and build
+
+| Location | Contents |
+| --- | --- |
+| `app/src/main/assets/game/ops-rules.js` | Numeric campaign goals, failure conditions, names and unlock prerequisites |
+| `ops-field.js`, `ops-context.js` in the same directory | Normalized stage-specific positions and encounter features |
+| `ops-data.js`, `ops-core.js` | Equipment, profile normalization, upgrades, encounter generation, input, AI, objectives, and scoring |
+| `ops-render.js`, `ops-ui.js`, `operations.html`, `operations.css` | Perspective rendering, menus, HUD, input and audio |
+| `app/src/main/java/studio/northline/breakwater/` | Android lifecycle, offline game assets, private-room WebView |
+| `tools/room_server.js` | Dependency-free Node.js multiplayer server |
+
+**Android Studio.** Open the folder containing `settings.gradle`. Install Android SDK Platform 35 and the build tools requested by Studio, then choose **Build APK(s)**. The Gradle debug output is in `app/build/outputs/apk/debug/`.
+
+**Offline SDK build.** With Python 3.9+, JDK 17 or 21, an installed Android SDK Platform 35 or newer, and stable Android Build-Tools, run the following in the project folder.
 
 ```powershell
 python tools/build_android.py --sdk "C:\Program Files (x86)\Android\android-sdk"
 ```
 
-The script compiles, packages, aligns, signs, and verifies `build/Breakwater.apk`. It creates a local development signing key on the first build. Android requires the same signing key for in-place updates. A build signed with your own key can be installed on a fresh emulator, or after uninstalling the supplied build. Uninstalling clears local progress.
+The script compiles, aligns, signs and verifies `build/Breakwater.apk`. It creates a local development signing key on the first build. In-place Android updates require the same signing key. The supplied v2 APK uses the same signing certificate as the v1 APK published in this repository.
 
-**Gameplay checks.** With Node.js installed, run `node tools/test_game.js` for the campaign, scoring, damage, reload, and cover tests.
+**Verification.** Node.js 18 or newer can run both suites. The operations suite advances every campaign objective set to a win with scripted eliminations, checks progression and individual mechanics, and exercises two clients against a local HTTP room. The legacy suite covers the three coastal missions.
+
+```sh
+node tools/test_operations.js
+node tools/test_game.js
+```

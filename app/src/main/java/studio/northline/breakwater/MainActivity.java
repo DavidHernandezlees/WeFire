@@ -32,7 +32,16 @@ public final class MainActivity extends Activity {
         settings.setSupportZoom(false);
         game.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return true;
+                Uri dest = request.getUrl();
+                if ("breakwater-room".equals(dest.getScheme()) && RoomActivity.allowedHost(dest.getHost()) && dest.getPort() == 8787) {
+                    android.content.Intent intent = new android.content.Intent(MainActivity.this, RoomActivity.class);
+                    intent.putExtra("host", dest.getHost());
+                    startActivity(intent);
+                    return true;
+                }
+                String path = dest.getPath();
+                return !("https".equals(dest.getScheme()) && HOST.equals(dest.getHost()) &&
+                        ("/index.html".equals(path) || "/operations.html".equals(path)));
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -51,7 +60,7 @@ public final class MainActivity extends Activity {
             }
         });
         setContentView(game);
-        game.loadUrl("https://" + HOST + "/index.html");
+        game.loadUrl("https://" + HOST + "/operations.html");
     }
 
     private void immersive() {
