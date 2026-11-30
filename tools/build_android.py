@@ -53,17 +53,19 @@ def toolchain(sdk):
     return platform, android
 
 
-def compile_game_dex(work, platform, android, min_api):
+def compile_game_dex(work, platform, android, min_api, additional_sources=()):
     (work/"classes").mkdir()
     (work/"dex").mkdir()
     run(java_tool("javac"), "-encoding", "UTF-8", "-source", "8", "-target", "8",
-        "-classpath", platform, "-d", work/"classes", *sorted((MAIN/"java").rglob("*.java")))
+        "-classpath", platform, "-d", work/"classes", *sorted((MAIN/"java").rglob("*.java")),
+        *additional_sources)
     run(android("d8"), "--lib", platform, "--min-api", min_api, "--output", work/"dex",
         *sorted((work/"classes").rglob("*.class")))
     return work/"dex/classes.dex"
 
 
-def build(args):
+def build(args, *, package=APP, manifest_path=MAIN/"AndroidManifest.xml", additional_sources=(),
+          embedded_apk=None, verify_signed=None, version=(3, "2.1")):
     platform, android = toolchain(sdk_path(args.sdk))
     out = Path(args.out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -75,23 +77,27 @@ def build(args):
             "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-dname", "CN=Breakwater Debug")
     with tempfile.TemporaryDirectory(prefix="build-", dir=out.parent) as tmp:
         w = Path(tmp)
-        manifest = (MAIN/"AndroidManifest.xml").read_text(encoding="utf-8")
-        manifest = manifest.replace("<manifest ", f'<manifest package="{APP}" ', 1)
+        manifest = manifest_path.read_text(encoding="utf-8")
+        manifest = manifest.replace("<manifest ", f'<manifest package="{package}" ', 1)
         (w/"AndroidManifest.xml").write_text(manifest, encoding="utf-8")
         run(android("aapt2"), "compile", "--dir", MAIN/"res", "-o", w/"res.zip")
         run(android("aapt2"), "link", "-I", platform, "--manifest", w/"AndroidManifest.xml",
-            "--min-sdk-version", "27", "--target-sdk-version", "35", "--version-code", "3",
-            "--version-name", "2.1", "-A", MAIN/"assets", "-o", w/"base.apk", w/"res.zip")
-        dex = compile_game_dex(w, platform, android, 27)
+            "--min-sdk-version", "27", "--target-sdk-version", "35", "--version-code", str(version[0]),
+            "--version-name", version[1], "-A", MAIN/"assets", "-o", w/"base.apk", w/"res.zip")
+        dex = compile_game_dex(w, platform, android, 27, additional_sources)
         with zipfile.ZipFile(w/"base.apk") as base, zipfile.ZipFile(w/"with-code.apk", "w") as apk:
             for entry in base.infolist():
                 apk.writestr(entry.filename, base.read(entry), compress_type=entry.compress_type)
             apk.write(dex, "classes.dex", compress_type=zipfile.ZIP_DEFLATED)
+            if embedded_apk:
+                apk.write(embedded_apk, "assets/WeFire-Original-4.34.0.apk", compress_type=zipfile.ZIP_STORED)
         run(android("zipalign"), "-f", "4", w/"with-code.apk", w/"aligned.apk")
         run(android("apksigner"), "sign", "--ks", key, "--ks-key-alias", "androiddebugkey",
             "--ks-pass", "pass:android", "--key-pass", "pass:android", "--v4-signing-enabled", "false",
             "--out", w/"signed.apk", w/"aligned.apk")
         run(android("apksigner"), "verify", "--verbose", w/"signed.apk")
+        if verify_signed:
+            verify_signed(w/"signed.apk")
         os.replace(w/"signed.apk", out)
     print(out)
 
