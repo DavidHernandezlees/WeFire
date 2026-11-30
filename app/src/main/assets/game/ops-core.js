@@ -27,13 +27,20 @@ class Match {
   this.config={mode:['campaign','challenge','coop','duel'].includes(config.mode)?config.mode:'campaign',
    stage:D.integer(config.stage,0,stages.length-1),difficulty:D.difficulties.includes(config.difficulty)?config.difficulty:'normal',
    free:!!config.free,teamSize:[1,2,4,5].includes(config.teamSize)?config.teamSize:1};
-  this.mission=stages[this.config.stage];this.map=this.mission.map;this.variant=this.mission.variants[this.config.difficulty];this.waves=D.encounter(this.mission,this.config.difficulty);this.rand=random;this.t=0;this.wave=0;
+  if(this.duel){
+   this.arena=D.arenaRules(this.config.free,this.config.teamSize,config.arenaId);
+   this.config.arenaId=this.arena.id;
+  }
+  this.mission=stages[this.config.stage];this.map=this.mission.map;this.variant=this.mission.variants[this.config.difficulty];
+  this.deployment=this.config.mode==='campaign'?D.deployment(this.variant):null;
+  this.waves=this.deployment?this.deployment.waves.map(w=>w.events.map(e=>e.kind)):D.encounter(this.mission,this.config.difficulty);
+  this.rand=random;this.t=0;this.wave=0;
   this.traits=this.config.mode==='campaign'?D.traits(this.variant.rawId):[];
   this.layout=this.config.mode==='campaign'?D.layout(this.variant.rawId):null;
   this.lanes=this.layout?this.layout.lanes:laneX;
   this.wait=1;this.queue=[];this.entities=[];this.fx=[];this.serial=0;this.state='playing';this.reason='';
   this.teamScore=[0,0];this.score=0;this.events=[];this.cover=[this.lanes.map(()=>110),this.lanes.map(()=>110)];this.resolved=false;
-  this.civilian=this.variant.conditions.some(x=>x[0]==='civilianLost')&&this.config.mode==='campaign'?{id:-1,kind:'civilian',hp:100,x:-4,z:10,y:0}:null;
+  this.civilian=!this.deployment&&this.variant.conditions.some(x=>x[0]==='civilianLost')&&this.config.mode==='campaign'?{id:-1,kind:'civilian',hp:100,x:-4,z:10,y:0}:null;
   const drumGoal=this.variant.goals.find(x=>x[0]==='drums');
   const barrels=drumGoal?drumGoal[1]:this.traits.includes('barrel')||this.mission.number%3===1?1:0;
   this.drums=Array.from({length:barrels},(_,i)=>({kind:'drum',id:-2-i,x:-1.2+i*4,z:12.3-i,y:0,hp:1}));
@@ -44,7 +51,7 @@ class Match {
  get duel(){return this.config.mode==='duel';}
  get free(){return this.duel&&this.config.free;}
  get turret(){return this.traits.includes('mounted');}
- get targetScore(){return this.config.teamSize===1?5:this.config.teamSize===2?10:25;}
+ get targetScore(){return this.arena?.target||0;}
  get waveCount(){return this.config.mode==='challenge'?Infinity:this.config.mode==='coop'?4:this.waves.length;}
  event(kind,more={}){this.events.push({kind,...more});if(this.events.length>40)this.events.shift();}
  input(id,op,a,b){
@@ -65,7 +72,7 @@ class Match {
    this.explode(p,point,radius,op==='rocket'?160:70);this.event('blast');
   }
  }
- targets(p){return this.duel?this.players.filter(e=>e.team!==p.team&&e.hp>0):this.entities.filter(e=>e.hp>0);}
+ targets(p){return this.duel?this.players.filter(e=>e.team!==p.team&&e.hp>0):this.entities.filter(e=>e.hp>0&&e.kind!=='civilian');}
  aimHit(p,targets){
   let best=null,dist=Infinity;
   for(const e of targets){const q=bounds(p,e);if(q.depth<1)continue;
@@ -82,7 +89,8 @@ class Match {
  fxAt(type,x,y,z,duration=.3){this.fx.push({type,x,y,z,end:this.t+duration});}
  explode(p,point,radius,damage){
   this.fxAt('blast',point.x,point.y||.8,point.z,.55);
-  for(const e of [...this.targets(p)])if(Math.hypot(e.x-point.x,e.z-point.z)<=radius)this.damage(p,e,damage,false);
+  const affected=this.duel?this.targets(p):this.entities;
+  for(const e of affected)if(Math.hypot(e.x-point.x,e.z-point.z)<=radius)this.damage(p,e,damage,false);
   for(const d of this.drums)if(d.hp>0&&Math.hypot(d.x-point.x,d.z-point.z)<radius){d.hp=0;p.stats.drums=(p.stats.drums||0)+1;this.explode(p,d,4,180);}
   if(this.civilian&&Math.hypot(this.civilian.x-point.x,this.civilian.z-point.z)<radius)this.civilian.hp=0;
  }
@@ -90,6 +98,15 @@ class Match {
   if(e.hp<=0||e.life>0)return;
   e.hp=Math.max(0,e.hp-value);e.hit=.15;
   if(e.hp>0)return;
+  if(e.kind==='civilian'){
+   if(this.deployment?.protectedId&&e.group===this.deployment.protectedId)this.end('lost','civilian lost');
+   return;
+  }
+  if(e.group){
+   const killed='unit:'+e.group;
+   p.stats[killed]=(p.stats[killed]||0)+1;
+   if(head){const key='headUnit:'+e.group;p.stats[key]=(p.stats[key]||0)+1;}
+  }
   p.stats.kills++;p.stats.head+=Number(head);if(head&&e.kind==='sniper')p.stats.sniperHeads++;
   if(head){const key='head:'+e.kind;p.stats[key]=(p.stats[key]||0)+1;}
   if(['truck','heli','boss','drone','canister','infested'].includes(e.kind))p.stats[e.kind]=(p.stats[e.kind]||0)+1;
@@ -98,7 +115,7 @@ class Match {
   p.chain=this.t-p.lastKill<=3.0?p.chain+1:1;p.lastKill=this.t;p.stats.chain=Math.max(p.stats.chain,p.chain);
   this.score+=100+(head?60:0)+Math.min(10,p.chain-1)*25;
   this.fxAt('burst',e.x,(e.y||0)+1,e.z);
-  if(this.duel){this.teamScore[p.team]++;p.points++;e.downs++;e.respawn=2.3;e.held=false;e.mx=e.mz=0;
+  if(this.duel){this.teamScore[p.team]++;p.points++;e.downs++;e.respawn=this.arena.respawn;e.held=false;e.mx=e.mz=0;
    if(this.teamScore[p.team]>=this.targetScore)this.end('time','score limit');}
  }
  shoot(p){
@@ -106,12 +123,14 @@ class Match {
   if(mounted){if(p.overheat)return;p.heat+=10;p.overheat=p.heat>=100;p.cool=.105;}
   else {if(!p.ammo[p.slot]){this.input(p.id,'reload');return;}p.ammo[p.slot]--;p.cool=w.interval;}
   p.stats.shots++;p.stats['fire:'+k]=(p.stats['fire:'+k]||0)+1;if(k!=='sniper'||mounted)p.stats.nonSniper++;
-  const objects=this.targets(p).concat(this.drums.filter(d=>d.hp>0));if(this.civilian)objects.push(this.civilian);
+  const actors=this.duel?this.targets(p):this.entities.filter(e=>e.hp>0);
+  const objects=actors.concat(this.drums.filter(d=>d.hp>0));if(this.civilian)objects.push(this.civilian);
   const hit=this.aimHit(p,objects);this.event('shot',{id:p.id});
   if(hit){
    const e=hit.e,head=hit.head;this.fxAt('hit',e.x,(e.y||0)+heightOf(e)*(head?.88:.5),e.z,.16);
    if(e.kind==='drum'){e.hp=0;p.stats.drums=(p.stats.drums||0)+1;this.explode(p,e,4.8,180);}
-   else if(e.kind==='civilian')e.hp=0;
+   else if(e===this.civilian)e.hp=0;
+   else if(e.kind==='civilian')this.damage(p,e,e.hp,false);
    else if(this.duel&&!this.free&&!exposed(e,false)&&this.cover[e.team][e.lane]>0){this.cover[e.team][e.lane]=Math.max(0,this.cover[e.team][e.lane]-w.damage*.45);}
    else{
     p.stats.hits++;let damage=mounted?28+p.profile.vehicle*3:w.damage*(1+.10*p.profile.parts[k][0]);
@@ -130,22 +149,29 @@ class Match {
   if(this.wave%5===0)seq.push('boss');return seq;
  }
  startWave(){
-  this.wave++;this.wait=-1;this.queue=this.waveList().map((kind,i)=>({kind,at:this.t+.68*i,slot:i}));this.event('wave');
+  this.wave++;this.wait=-1;
+  if(this.deployment){
+   const wave=this.deployment.waves[this.wave-1];
+   this.capacity=wave.capacity || Infinity;
+   this.queue=wave.events.map((e,slot)=>({...e,slot,at:this.t+wave.delay+e.offset}));
+  }else this.queue=this.waveList().map((kind,i)=>({kind,at:this.t+.68*i,slot:i}));
+  this.event('wave');
   if(this.config.mode==='challenge'&&this.wave>1&&this.wave%5===1){this.players[0].kits++;this.players[0].grenades++;this.event('supply');}
  }
  spawn(q){
   const k=q.kind,i=q.slot,scale=(1+.25*D.difficulties.indexOf(this.config.difficulty))*(this.config.mode==='challenge'?1+.045*this.wave:1);
   const positions=this.layout&&this.layout.positions;
-  const position=positions&&positions[(i+(this.wave-1)*5)%positions.length];
+  const position=positions&&positions[(i+Math.max(0,this.wave-1)*5)%positions.length];
   const x=position?position[0]:k==='truck'?0:[-4.6,3.8,.2,6,-6.3,2.5][i%6],z=position?position[2]:k==='truck'?13:8.5+(i%3)*2.7+this.rand()*1.1;
-  const lift=(position?position[1]:0)+(k==='heli'?3.7:k==='sniper'&&!position?1.1:k==='drone'?2.6:0),hp=Math.ceil(enemies[k][0]*scale);
-  this.entities.push({id:++this.serial,kind:k,x,z,y:lift,home:x,alt:lift,hp,maxHp:hp,born:this.t,
+  const lift=(position?position[1]:0)+(k==='heli'?3.7:k==='sniper'&&!position?1.1:k==='drone'?2.6:0),hp=k==='civilian'?100:Math.ceil(enemies[k][0]*scale);
+  this.entities.push({id:++this.serial,kind:k,unitId:q.unitId,group:q.group,x,z,y:lift,home:x,alt:lift,hp,maxHp:hp,born:this.t,
    next:this.t+2.6+this.rand()*1.8,target:-1,lane:-1,hit:0,duck:false,seed:this.rand()*6.28});
  }
  hurtPlayer(p,n){if(p.hp<=0||p.life>0)return;p.hp=Math.max(0,p.hp-n);this.event('hurt',{id:p.id});
   if(!p.hp){p.held=false;p.down=12;p.downs++;this.event('down',{id:p.id});}}
  aiEnemy(e,dt){
   const age=this.t-e.born,k=e.kind; e.hit=Math.max(0,(e.hit||0)-dt);
+  if(k==='civilian'){e.x=e.home+Math.sin(age*.6+e.seed)*.6;return;}
   e.x=e.home+Math.sin(age*(k==='runner'?1.6:.62)+e.seed)*(k==='truck'?.45:k==='heli'?2.4:.75);
   if(['runner','infested'].includes(k))e.z=Math.max(4.9,e.z-dt*.32);
   e.duck=k==='grunt'&&e.target<0&&Math.sin(age*1.5+e.seed)>.8;
@@ -157,7 +183,7 @@ class Match {
    const ally=this.entities.find(a=>a!==e&&a.hp>0&&a.kind==='infested');
    if(ally){ally.hp=0;e.hp=Math.min(e.maxHp,e.hp+Math.ceil(e.maxHp*.14));e.feed=this.t+8;this.fxAt('heal',e.x,2,e.z);}
   }
-  if(k==='heli'&&this.traits.includes('airlift')&&age>5&&this.t>(e.airlift||0)&&this.entities.length<12){
+  if(k==='heli'&&!this.deployment&&this.traits.includes('airlift')&&age>5&&this.t>(e.airlift||0)&&this.entities.length<12){
    this.queue.push({kind:'grunt',at:this.t+.8,slot:e.id%5});this.queue.sort((a,b)=>a.at-b.at);e.airlift=this.t+8;
   }
   if(this.t<e.next)return;
@@ -170,6 +196,10 @@ class Match {
    else if(!this.traits.includes('fixedCover'))this.cover[0][p.lane]=Math.max(0,this.cover[0][p.lane]-dmg*.8);
   }
   if(this.civilian&&this.civilian.hp>0&&e.kind==='captor')this.civilian.hp=Math.max(0,this.civilian.hp-5);
+  if(this.deployment?.protectedId&&k==='captor'){
+   const hostage=this.entities.find(unit=>unit.group===this.deployment.protectedId&&unit.hp>0);
+   if(hostage)this.damage(this.players[0],hostage,5,false);
+  }
   this.fxAt(zone?'blast':'incoming',this.lanes[e.lane],.65,.7,zone?.4:.15);
   e.target=-1;e.next=this.t+enemies[k][2];
  }
@@ -188,7 +218,7 @@ class Match {
  }
  updatePlayer(p,dt){
   if(p.hp<=0){p.down=Math.max(0,p.down-dt);if(this.duel&&(p.respawn-=dt)<=0){
-    p.hp=p.maxHp;p.respawn=0;p.life=1.6;p.held=false;p.reload=0;p.kits=1;p.grenades=2;p.rockets=1;p.ammo=p.profile.pair.map(k=>weapon[k].mag);p.z=p.team?15:0;
+    p.hp=p.maxHp;p.respawn=0;p.life=this.arena.invincible;p.held=false;p.reload=0;p.kits=1;p.grenades=2;p.rockets=1;p.ammo=p.profile.pair.map(k=>weapon[k].mag);p.z=p.team?15:0;
    }return;}
   p.life=Math.max(0,p.life-dt);p.hit=Math.max(0,(p.hit||0)-dt);
   if(p.bot)this.bot(p);
@@ -216,9 +246,15 @@ class Match {
   if(this.state!=='playing')return;dt=clamp(dt,0,.1);this.t+=dt;
   this.fx=this.fx.filter(f=>f.end>this.t);
   for(const p of this.players){this.updatePlayer(p,dt);if(this.state!=='playing')return;}
-  if(this.duel){if(this.t>=300)this.end('time','time limit');return;}
+  if(this.duel){if(this.t>=this.arena.duration)this.end('time','time limit');return;}
   if(this.wait>=0&&this.t>=this.wait)this.startWave();
-  while(this.queue.length&&this.queue[0].at<=this.t)this.spawn(this.queue.shift());
+  let alive=this.entities.filter(e=>e.hp>0&&e.kind!=='civilian').length;
+  while(this.queue.length&&this.queue[0].at<=this.t){
+   const next=this.queue[0];
+   if(this.deployment&&next.kind!=='civilian'&&alive>=this.capacity)break;
+   this.spawn(this.queue.shift());
+   if(next.kind!=='civilian')alive++;
+  }
   for(const e of this.entities)if(e.hp>0)this.aiEnemy(e,dt);
   if(this.state!=='playing')return;
   if(this.config.mode==='campaign'){
@@ -230,14 +266,28 @@ class Match {
   if(!this.players.some(p=>p.hp>0)){this.end('lost','squad down');return;}
   if(this.config.mode==='campaign'&&['boss','infested','drone'].includes(this.variant.goals[0][0])){
    const required=this.variant.goals[0];
-   if(this.wave===this.waveCount&&(this.players[0].stats[required[0]]||0)>=required[1]){this.end('won','objective secured');return;}
+   const named=this.deployment?.goalIds[0];
+   const value=this.players[0].stats[named?'unit:'+named:required[0]]||0;
+   if((named||this.wave===this.waveCount)&&value>=required[1]){this.end('won','objective secured');return;}
   }
-  if(!this.queue.length&&!this.entities.length&&this.wait<0){if(this.wave>=this.waveCount)this.end('won','area secured');else this.wait=this.t+1.45;}
+  if(!this.queue.length&&!this.entities.some(e=>e.kind!=='civilian')&&this.wait<0){
+   this.entities.length=0;
+   if(this.wave>=this.waveCount){
+    const primary=this.variant.goals[0];
+    if(this.config.mode==='campaign' && primary[0]!=='clear' && (this.goalValues()[primary[0]]||0)<primary[1])this.end('lost','objective missed');
+    else this.end('won','area secured');
+   }else this.wait=this.t+(this.deployment?0:1.45);
+  }
  }
- goalValues(id=0){const p=this.players[id],s=p.stats;return {...s,clear:Number(this.state==='won'),'head:any':s.head,
+ goalValues(id=0){const p=this.players[id],s=p.stats;const values={...s,clear:Number(this.state==='won'),'head:any':s.head,
    'only:sniper':Number(s.shots>0&&s.shots===s['fire:sniper']),'only:lmg':Number(s.shots>0&&s.shots===s['fire:lmg']),
    noDrone:Number(!(s.supportDrone||0)),noItems:Number(!(s.grenades+s.rockets+s.kits+s.focus+(s.supportDrone||0))),noKits:Number(!s.kits),
-   health:Math.floor(100*p.hp/p.maxHp),civilian:this.civilian?this.civilian.hp:100,time:Math.ceil(this.t)};}
+   health:Math.floor(100*p.hp/p.maxHp),civilian:this.civilian?this.civilian.hp:100,time:Math.ceil(this.t)};
+  if(this.deployment)this.deployment.goalIds.forEach((unit,i)=>{
+   if(unit){const key=this.variant.goals[i][0];values[key]=s[(key.startsWith('head:')?'headUnit:':'unit:')+unit]||0;}
+  });
+  return values;
+ }
 
  result(id=0){
   const p=this.players[id],v=this.goalValues(id),won=this.duel?this.teamScore[p.team]>this.teamScore[1-p.team]:this.state==='won';

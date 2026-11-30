@@ -7,7 +7,7 @@ function snapshot(room,id){
  const response={code:room.code,id,host:id===0,count:room.members.filter(Boolean).length,capacity:room.capacity,config:room.config};
  const m=room.match;if(!m)return response;
  response.game={config:m.config,map:m.map,t:m.t,wave:m.wave,waveCount:m.waveCount,state:m.state,reason:m.reason,teamScore:m.teamScore,
-  targetScore:m.targetScore,score:m.score,lanes:m.lanes,players:m.players.map(p=>({...p,profile:{pair:p.profile.pair}})),entities:m.entities,drums:m.drums,fx:m.fx,civilian:m.civilian,cover:m.cover};
+  targetScore:m.targetScore,arena:m.arena,score:m.score,lanes:m.lanes,players:m.players.map(p=>({...p,profile:{pair:p.profile.pair}})),entities:m.entities,drums:m.drums,fx:m.fx,civilian:m.civilian,cover:m.cover};
  if(m.state!=='playing')response.result=m.result(id);
  return response;
 }
@@ -19,6 +19,7 @@ function handle(body){
   let code;do{code=crypto.randomInt(100000,1000000).toString();}while(rooms.has(code));
   const mode=body.mode==='duel'?'duel':'coop',teamSize=[1,2,4,5].includes(body.teamSize)?body.teamSize:1;
   const r={code,members:[],match:null,updated:now,capacity:mode==='coop'?4:teamSize*2,config:{mode,teamSize,free:mode==='duel'&&!!body.free,stage:D.integer(body.stage,0,D.stages.length-1)}};
+  if(mode==='duel')r.config.arenaId=D.arenaRules(r.config.free,teamSize,body.arenaId).id;
   rooms.set(code,r);return issueMember(r,0);
  }
  const r=rooms.get(String(body.code));if(!r)error(404,'Room closed or code incorrect');

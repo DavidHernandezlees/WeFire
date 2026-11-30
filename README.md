@@ -12,7 +12,9 @@ The supplied Android package identifies itself as `com.tencent.WeFire` version `
 | 184 objective sets | Three star conditions per variant, time limits and failure conditions where defined, original stage titles and prerequisite stage IDs. Best stars persist on the device. |
 | Example missions | Normal 1-4 requires clearing the area, using a grenade, and destroying a transport. Normal 1-7 requires a clear, medkit use and at least 50% health. Hard 1-7 instead requires a four-elimination chain and 60% health alongside a clear. |
 | Combat space | 133 variants use relative cover and enemy positions calculated from their own client prefabs. Three use another difficulty of the same stage. The other 48 use an independently arranged arena. Coordinates are scaled to fit the new camera. |
-| Encounters | Enemy types, vehicles, protected cover, fuel drums, and selected boss behaviors use cues from stage descriptions. Actual wave order, spawn timing, damage, AI and scenery are reconstructed. |
+| Campaign waves | Version 2.1 plays 997 waves from 142 stage variants using the client’s infantry and vehicle rosters, passenger lists, spawn intervals and active-enemy limits. The first mission sends 2, 3, 3 and 3 infantry. All 42 remaining variants use generated encounters, including 12 where the fixed roster alone cannot satisfy the mission requirements. |
+| Named targets and hostages | Recorded waves credit unit groups from the client’s soldier table. For example, the two grenadiers in Normal 1-3 have different unit IDs, and both count toward the same headshot objective. |
+| Arena rules | 23 standard arena records supply team sizes, movement mode, score limits, round length, respawn delays and spawn protection. Select **Arena → Match rules** for offline play or select the rules when creating a private room. Team configurations without a matching record use practice rules. The arena scenery is shared. |
 | Local progression | Earn credits and XP, upgrade three components for each gun, improve armor and mercenaries, and upgrade the mounted vehicle. Sweep a three-star mission for XP. |
 | Additional modes | Endless challenge with score banking, a four-wave co-op raid with revives, and team arena in cover or free-movement variants. Bot practice works offline. A private room server supports multiple players on one network. |
 
@@ -58,7 +60,9 @@ Offline campaign saves are stored in the app. Browser and private-host pages hav
 python tools/build_android.py --sdk "C:\Program Files (x86)\Android\android-sdk"
 ```
 
-The script compiles, aligns, signs and verifies `build/Breakwater.apk`. It creates a local development signing key on the first build. In-place Android updates require the same signing key. The supplied v2 APK uses the same signing certificate as the v1 APK published in this repository.
+The script compiles, aligns, signs and verifies `build/Breakwater.apk`. It creates a local development signing key on the first build. In-place Android updates require the same signing key. The supplied 2.1 APK uses the signing certificate from the previous release.
+
+**Client data.** To regenerate the encounter data from your 4.34.0 APK, run `python tools/export_campaign_spawns.py PATH_TO_APK app/src/main/assets/game/ops-spawns.js`. The exporter verifies the complete layout of each fixed roster and resolves each unit against the client tables. The offline simulation advances waves after the current enemies are cleared. Unity event triggers, movement routes, repeated reinforcements, vehicle unloading animations and server-controlled encounters still need original behavior or reference captures to reproduce.
 
 **Verification.** Node.js 18 or newer can run both suites. The operations suite advances every campaign objective set to a win with scripted eliminations, checks progression and individual mechanics, and exercises two clients against a local HTTP room. The legacy suite covers the three coastal missions.
 
@@ -66,3 +70,5 @@ The script compiles, aligns, signs and verifies `build/Breakwater.apk`. It creat
 node tools/test_operations.js
 node tools/test_game.js
 ```
+
+Use `node tools/test_operations.js --offline` to run the campaign, combat and two-session room-state checks in an environment that restricts local HTTP connections.

@@ -18,6 +18,7 @@ const difficulties=['normal','hard','veteran','nightmare'];
 const records=typeof module!=='undefined'&&module.exports?require('./ops-rules.js'):root.OpsRules;
 const layout=typeof module!=='undefined'&&module.exports?require('./ops-field.js'):root.OpsField;
 const traits=typeof module!=='undefined'&&module.exports?require('./ops-context.js'):root.OpsContext;
+const spawns=typeof module!=='undefined'&&module.exports?require('./ops-spawns.js'):root.OpsSpawns;
 const groups=new Map();
 for(const [rawId,title,goals,conditions,previous] of records){
  const chapter=Math.floor(rawId/1000000),tier=Math.floor(rawId/1000)%1000,number=rawId%1000;
@@ -36,6 +37,45 @@ function objectiveText([k,n]){
  return (labels[k]||k)+' · '+n+(k==='health'?'%':k==='time'?' s':'');
 }
 function campaignGoals(m,d){return m.variants[d].goals;}
+function arenas(free,size){
+ return spawns.arenas.filter(a=>a.free===free && a.minimum<=size && size<=a.maximum);
+}
+function arenaRules(free,size,id){
+ const options=arenas(free,size);
+ const arena=options.find(a=>a.id===id)||options[0];
+ if(!arena)return {id:0,name:'Practice arena',duration:300,respawn:2.3,invincible:1.6,target:size===1?5:size===2?10:25};
+ const scoreColumn={1:0,2:1,4:2,3:3,5:4};
+ return {...arena,target:arena.scores[scoreColumn[size]]};
+}
+function deployment(variant){
+ const record=spawns.missions[variant.rawId];
+ if(!record || variant.conditions.some(([key])=>key==='bomb'))return null;
+ const [goalIds,protectedId,rawWaves]=record;
+ const waves=rawWaves.map(([delay,capacity,events])=>({
+  delay:delay/1000,capacity,
+  events:events.map(([unitId,ms])=>({unitId,group:spawns.groups[unitId]||unitId,kind:spawns.actors[unitId],offset:ms/1000}))
+ }));
+ const all=waves.flatMap(w=>w.events);
+ // Some client goals depend on an event, reinforcement pool or unit outside the static roster.
+ // Keep those stages playable with their objective-aware encounter generator.
+ for(const [i,[key,needed]] of variant.goals.entries()){
+  if(goalIds[i] && all.filter(e=>e.group===goalIds[i]).length<needed)return null;
+  if(['heli','truck'].includes(key) && all.filter(e=>e.kind===key).length<needed)return null;
+  if(key==='chain'||key==='infectedChain'){
+   const eligible=e=>key==='infectedChain'?e.kind==='infested':e.kind!=='civilian';
+   let chain=0,longest=0;
+   for(const wave of waves){
+    const targets=wave.events.filter(eligible);
+    if(!targets.length||wave.delay+targets[0].offset>=3)chain=0;
+    chain+=targets.length;
+    longest=Math.max(longest,chain);
+   }
+   if(longest<needed)return null;
+  }
+ }
+ if(protectedId && !all.some(e=>e.group===protectedId))return null;
+ return {waves,goalIds,protectedId};
+}
 function encounter(m,d){
  const v=m.variants[d], goals=v.goals, tier=difficulties.indexOf(d),final=[];
  const pool=m.map===3?['infested','infested','runner']:['grunt','runner','grenadier','sniper','shield','medic'];
@@ -89,6 +129,6 @@ function upgrade(p,part,index=0){
  p.coins-=cost;if(isGun)p.parts[gun][index]++;else p[part]++;return true;
 }
 function sweep(p,index,d){const m=stages[index];if(!m||p.stars[m.id+d]!==3||p.coins<15)return false;p.coins-=15;p.xp+=30;return true;}
-const api={traits,layout,weapon,enemies,maps,crew,chapters,stages,objectiveText,campaignGoals,encounter,difficulties,clamp,integer,profile,available,upgrade,sweep};
+const api={arenas,arenaRules,deployment,traits,layout,weapon,enemies,maps,crew,chapters,stages,objectiveText,campaignGoals,encounter,difficulties,clamp,integer,profile,available,upgrade,sweep};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.OpsData=api;
 })(typeof window==='undefined'?globalThis:window);

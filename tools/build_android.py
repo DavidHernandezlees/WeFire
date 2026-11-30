@@ -68,8 +68,8 @@ def build(args):
         (w/"AndroidManifest.xml").write_text(manifest, encoding="utf-8")
         run(android("aapt2"), "compile", "--dir", MAIN/"res", "-o", w/"res.zip")
         run(android("aapt2"), "link", "-I", platform, "--manifest", w/"AndroidManifest.xml",
-            "--min-sdk-version", "27", "--target-sdk-version", "35", "--version-code", "2",
-            "--version-name", "2.0", "-A", MAIN/"assets", "-o", w/"base.apk", w/"res.zip")
+            "--min-sdk-version", "27", "--target-sdk-version", "35", "--version-code", "3",
+            "--version-name", "2.1", "-A", MAIN/"assets", "-o", w/"base.apk", w/"res.zip")
         run(java_tool("javac"), "-encoding", "UTF-8", "-source", "8", "-target", "8",
             "-classpath", platform, "-d", w/"classes", *sorted((MAIN/"java").rglob("*.java")))
         run(android("d8"), "--lib", platform, "--min-api", "27", "--output", w/"dex",

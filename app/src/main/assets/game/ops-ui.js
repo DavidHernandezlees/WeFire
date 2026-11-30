@@ -6,6 +6,7 @@ try{profile=D.profile(JSON.parse(localStorage.getItem(saveKey))||{});}catch(_){p
 let stage=D.stages.findIndex((m,i)=>D.available(profile,i,'normal')&&!profile.stars[m.id+'normal']);
 if(stage<0)stage=0;
 let tier='normal',mode='campaign',teamSize=1,free=false,chapter=D.stages[stage].map;
+let arenaId=0;
 let match=null,session=null,remote=null,noticeUntil=0,dialog='',last=0,queue=[],seq=0,busy=false,networkError=0,lastPoll=0,finished=false,pointer=null,fireId=null,padX=0,padZ=0,audio=null;
 const names={campaign:['Campaign','46 operations'],challenge:['Challenge','Endurance score run'],coop:['Co-op','Squad raid'],duel:['Arena','Cover or free movement']};
 function save(){try{localStorage.setItem(saveKey,JSON.stringify(profile));}catch(_){}}
@@ -24,10 +25,11 @@ function blip(freq=460,volume=.035){if(!profile.sound||!audio||audio.state!=='ru
 function hub(){
  const m=D.stages[stage];$('modes').replaceChildren(...Object.entries(names).map(([key,[name,sub]])=>{
   const b=button('',()=>{mode=key;hub();},'mode'+(key===mode?' sel':''));b.append(el('strong',name),el('small',sub));return b;}));
+ const arena=D.arenaRules(free,teamSize,arenaId);
  const description={campaign:m.id+'  '+m.name+'  ·  '+D.maps[m.map]+'  ·  '+tier,
  challenge:'Survive successive waves. Health carries over. Personal best '+profile.record+'.',
  coop:'Complete four waves with a squadmate. Revive downed teammates to stay in the fight.',
- duel:(free?'Free movement':'Cover positions')+'  ·  '+teamSize+' vs '+teamSize+'  ·  Five-minute match'};
+ duel:(free?'Free movement':'Cover positions')+'  ·  '+teamSize+' vs '+teamSize+'  ·  '+arena.name+'  ·  '+arena.duration/60+' min'};
  $('brief').textContent=description[mode];$('wallet').textContent=profile.coins+' CREDITS  /  LV '+(1+Math.floor(profile.xp/180));
  $('setup').textContent=mode==='campaign'?'Select mission':mode==='duel'?'Match rules':'Briefing';
  $('deploy').textContent=mode==='duel'||mode==='coop'?'Play with bots ▸':'Deploy ▸';
@@ -39,7 +41,7 @@ function close(){dialog='';$('overlay').hidden=true;last=0;}
 function showGuide(){modal('guide','FIELD GUIDE','Operator controls',[
  line('Touch a target to aim. Hold FIRE to expose yourself and shoot, then release to duck. On desktop, aim with the mouse and hold left click or Space.'),
  line('Move with the arrows or A/D. Use W/S in free movement. R reloads, Q changes weapons, H heals, G throws a grenade, T launches a rocket, F orders focus fire, U deploys the support UAV, and E revives a teammate.'),
- line('Campaign objectives come from the supplied version 4.34.0 client. Encounters, combat tuning, and arena maps are independently built.'),
+ line('Campaign objectives and supported wave rosters come from the 4.34.0 client. The offline game supplies combat behavior, arena scenery and encounters for the remaining stages.'),
  row('Sound',button(profile.sound?'On':'Off',()=>{profile.sound=!profile.sound;save();activate();showGuide();})),
  row('Original Breakwater build',button('Coastal missions',()=>location.assign('index.html?legacy=1')))
  ],[['Close',close]]);}
@@ -64,11 +66,17 @@ function missionList(){
  }
  modal('missions','CAMPAIGN / '+D.maps[chapter],'Mission select',body,[['Back',()=>{if(!D.available(profile,stage,tier))tier='normal';close();hub();}]]);
 }
+function arenaSelector(movement,players,current,change){
+ const maps=D.arenas(movement,players);
+ const options=maps.length?maps.map(a=>[String(a.id),a.name+' (#'+a.id+')']):[['0','Practice arena']];
+ return selector(options,String(D.arenaRules(movement,players,current).id),v=>change(+v));
+}
 function briefing(){
- if(mode==='duel'){modal('brief','ARENA / RULES','Match settings',[
+ if(mode==='duel'){const arena=D.arenaRules(free,teamSize,arenaId);modal('brief','ARENA / RULES','Match settings',[
  row('Movement',selector([['cover','Cover positions'],['free','Free movement']],free?'free':'cover',v=>{free=v==='free';briefing();})),
  row('Teams',selector([1,2,4,5].map(x=>[String(x),x+' vs '+x]),String(teamSize),v=>{teamSize=+v;briefing();})),
- line('Five minutes. First to '+(teamSize===1?5:teamSize===2?10:25)+' eliminations wins. Equal scores at time are a draw.')
+ row('Arena rules',arenaSelector(free,teamSize,arena.id,v=>{arenaId=v;briefing();})),
+ line(arena.duration/60+' minutes. First to '+arena.target+' eliminations wins. Respawn after '+arena.respawn+' s with '+arena.invincible+' s protection. A tied score at time is a draw.')
  ],[['Done',()=>{close();hub();}]]);return;}
  if(mode!=='campaign'){modal('brief','OPERATIONS',names[mode][0],mode==='challenge'?[line('Health, ammo, and consumables carry across waves. Earn score for eliminations, headshots, and chains. A boss appears every fifth wave. Extract through Pause to bank your score.')]:[line('Two to four players face four waves. A teammate can revive a downed operator before the timer expires. Both operators down ends the run.')],[['Deploy',launch],['Back',close]]);return;}
  const m=D.stages[stage],v=m.variants[tier];const options=[['Deploy',launch],['Missions',missionList]];
@@ -77,7 +85,7 @@ function briefing(){
  ...v.goals.map(g=>row('☆  '+D.objectiveText(g))),stats(D.maps[m.map]+'  /  '+profile.coins+' credits  /  '+profile.xp+' XP')
  ],options);
 }
-function config(){return {mode,stage,difficulty:tier,free:mode==='duel'&&free,teamSize};}
+function config(){return {mode,stage,difficulty:tier,free:mode==='duel'&&free,teamSize,arenaId};}
 function enter(){close();$('desk').hidden=true;$('battle').hidden=false;finished=false;noticeUntil=0;$('notice').textContent='';last=0;}
 function launch(){if(mode==='campaign'&&!D.available(profile,stage,tier)){missionList();return;}activate();match=new C.Match(config(),[profile]);remote=null;enter();toast(mode==='campaign'?D.stages[stage].name:names[mode][0],2);}
 function toast(msg,seconds=1.4){$('notice').textContent=msg;noticeUntil=(scene()?.t||0)+seconds;}
@@ -100,8 +108,9 @@ function pause(){const g=scene();if(!g||finished||dialog)return;
 }
 function updateHud(g){
  const p=g.players[pid()]||g.players[0],mode=g.config.mode,free=mode==='duel'&&g.config.free,m=D.stages[g.config.stage];
- $('health').textContent=Math.ceil(p.hp)+' / '+p.maxHp;$('meter').style.width=p.hp/p.maxHp*100+'%';$('place').textContent=(mode==='campaign'?m.id+' · ':'')+D.maps[g.map];
- $('wave').textContent=mode==='duel'?g.teamScore.join(' – ')+'  /  '+Math.max(0,Math.ceil(300-g.t))+'s':'Wave '+Math.max(1,g.wave)+(mode==='challenge'?' · '+g.score:' / '+g.waveCount);
+ const arena=g.arena;
+ $('health').textContent=Math.ceil(p.hp)+' / '+p.maxHp;$('meter').style.width=p.hp/p.maxHp*100+'%';$('place').textContent=(mode==='campaign'?m.id+' · ':'')+(arena?arena.name:D.maps[g.map]);
+ $('wave').textContent=mode==='duel'?g.teamScore.join(' – ')+'  /  '+Math.max(0,Math.ceil(arena.duration-g.t))+'s':'Wave '+Math.max(1,g.wave)+(mode==='challenge'?' · '+g.score:' / '+g.waveCount);
  const turret=mode==='campaign'&&D.traits(m.variants[g.config.difficulty].rawId).includes('mounted');
  $('switch').textContent=turret?'Turret':D.weapon[p.profile.pair[p.slot]].name;$('switch').disabled=turret;
  $('ammo').textContent=turret?'Heat '+Math.round(p.heat)+'%':p.reload?'Loading '+p.reload.toFixed(1):p.ammo[p.slot]+' · Reload';
@@ -112,7 +121,7 @@ function updateHud(g){
  b.disabled=p.hp<=0||(op in remaining&&remaining[op]<=0)||(op==='kit'&&p.hp===p.maxHp)||(op==='focus'&&p.focus>0)||(op==='revive'&&!g.players.some(a=>a.down>0&&a.hp<=0));});
  if(g.t>noticeUntil)$('notice').textContent='';
  const danger=g.entities.some(e=>e.target===p.id&&e.lane===p.lane&&['grenadier','heli','boss','rocket'].includes(e.kind));
- $('hint').textContent=p.hp<=0?(mode==='duel'?'Respawning…':'Down · awaiting revive'):p.overheat?'Turret overheated · release fire':danger?'Incoming impact · change cover':g.civilian?'Protect the civilian':p.stats.shots===0&&g.t<8?'Aim at a target · hold FIRE to shoot':'';
+ $('hint').textContent=p.hp<=0?(mode==='duel'?'Respawning…':'Down · awaiting revive'):p.overheat?'Turret overheated · release fire':danger?'Incoming impact · change cover':(g.civilian||g.entities.some(e=>e.kind==='civilian'))?'Protect the civilian':p.stats.shots===0&&g.t<8?'Aim at a target · hold FIRE to shoot':'';
 }
 function command(op,a,b){if(session){if(op==='aim'){const old=queue.findIndex(x=>x[0]==='aim');if(old>=0)queue.splice(old,1);}queue.push([op,a,b]);if(queue.length>32)queue.shift();}else if(match)match.input(0,op,a,b);}
 function ready(){return !!scene()&&!dialog&&!finished;}
@@ -149,9 +158,19 @@ function lan(){
  }
  const code=field('Six-digit room code');const note=line('Host a room or enter the code shown on the other device. Open slots are filled by bots when the host starts.');
  const gameType=selector([['coop','Co-op raid'],['duel','Arena']],mode==='duel'?'duel':'coop',()=>{}),size=selector([1,2,4,5].map(n=>[String(n),n+' vs '+n]),String(teamSize),()=>{}),movement=selector([['cover','Cover'],['free','Free movement']],free?'free':'cover',()=>{});
- async function connect(create){if(busy)return;busy=true;try{const v=await api(create?{op:'create',mode:gameType.value,teamSize:+size.value,free:movement.value==='free',stage}:{op:'join',code:code.value.trim()});
+ let roomArenaId=arenaId;
+ const arenaRow=row('Arena rules');
+ function updateArena(){
+  const control=arenaSelector(movement.value==='free',+size.value,roomArenaId,v=>{roomArenaId=v;});
+  roomArenaId=+control.value;
+  arenaRow.replaceChildren(el('span','Arena rules'),control);
+  arenaRow.hidden=gameType.value!=='duel';
+ }
+ size.onchange=movement.onchange=gameType.onchange=updateArena;
+ updateArena();
+ async function connect(create){if(busy)return;busy=true;try{const v=await api(create?{op:'create',mode:gameType.value,teamSize:+size.value,free:movement.value==='free',arenaId:roomArenaId,stage}:{op:'join',code:code.value.trim()});
  session={...creds(v),token:v.token};seq=0;queue=[];lastPoll=0;networkError=0;lobby(v);}catch(e){note.textContent=e.message;}finally{busy=false;}}
- modal('lan','LOCAL NETWORK','Room setup',[note,row('Mode',gameType),row('Arena teams',size),row('Arena movement',movement),code],[['Create room',()=>connect(true)],['Join code',()=>connect(false)],['Back',close]]);
+ modal('lan','LOCAL NETWORK','Room setup',[note,row('Mode',gameType),row('Arena teams',size),row('Arena movement',movement),arenaRow,code],[['Create room',()=>connect(true)],['Join code',()=>connect(false)],['Back',close]]);
 }
 function lobby(v){const note=line(v.count+' of '+v.capacity+' players joined.');note.id='members';
  const options=[];if(v.host)options.push(['Start match',async()=>{try{const s=session;if(!s)return;const r=await api({op:'start',...creds(s)});if(s===session)adopt(r);}catch(e){note.textContent=e.message;}}]);options.push(['Leave',returnHome]);
