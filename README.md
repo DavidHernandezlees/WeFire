@@ -1,5 +1,21 @@
 # Breakwater for Android
 
+## Install alongside 全民突击
+
+Install `WeFire-Companion-4.34.0.apk` on Android 8.1 or newer. It has its own Android package name and includes a byte-for-byte copy of the original signed WeFire 4.34.0 APK.
+
+- If the original game is installed, choose **Open 全民突击**. Android opens that installation with its existing data. The Unity client uses its original version, update and sign-in services.
+- On a fresh device, choose **Save original APK**, save it to Downloads, open the saved APK to install it, and return to the companion.
+- Choose **Play Breakwater offline** for the independently implemented campaign. The companion stores its offline progress separately from other installations.
+
+Build from the project root with Python, a JDK and the Android SDK described below. Set `JAVA_HOME` to the JDK and supply your copy of the original signed APK.
+
+```powershell
+python tools/build_wefire_companion.py "D:\Steven\全民突击_4.34.0_APKPure.apk" --sdk "C:\Program Files (x86)\Android\android-sdk"
+```
+
+The builder verifies the original APK's SHA-256 before packaging and again after signing the companion. The output is `build/WeFire-Companion-4.34.0.apk`.
+
 ## Full WeFire Unity client
 
 Use the full-content build to run the original 4.34.0 Android client. Its **全民突击** launcher opens Tencent’s original policy activity, which names `com.tencent.WeFire.MainActivity` as the game activity. A second launcher, **Breakwater Offline**, opens the editable JavaScript campaign. The two modes have different gameplay and progression.
