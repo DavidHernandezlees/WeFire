@@ -1,5 +1,21 @@
 # Breakwater for Android
 
+## Full WeFire Unity client
+
+Use the full-content build to run the original 4.34.0 Android client. Its **全民突击** launcher opens Tencent’s original policy activity, which names `com.tencent.WeFire.MainActivity` as the game activity. A second launcher, **Breakwater Offline**, opens the editable JavaScript campaign. The two modes have different gameplay and progression.
+
+Build on Windows with Python 3.9+, a JDK 17 or newer, Android SDK Platform 35 or newer, current Android Build-Tools with 16 KiB zip alignment support, and SDK Command-line Tools installed under `cmdline-tools/latest`. Set `JAVA_HOME` to the JDK and run this command from the checkout, using the path to your local 4.34.0 APK and SDK.
+
+```powershell
+python tools/build_unity_client.py "D:\Steven\全民突击_4.34.0_APKPure.apk" --sdk "C:\Program Files (x86)\Android\android-sdk"
+```
+
+The output is `build/WeFire-Unity-4.34.0.apk`. The builder checks the supplied APK’s SHA-256, retains the original Android classes and resources, appends two offline activity declarations, and compiles the offline Java classes into a second DEX. It checks each original payload file after signing, including all 16,858 files under `assets/bin/Data/` and all 40 native libraries for ARM64 and ARMv7. Original Unity and IL2CPP code is included in its compiled form. The original C# source and Unity Editor project are unavailable from this build.
+
+For installation, use a fresh ARM-compatible Android device or emulator profile. The combined APK uses the original package name, `com.tencent.WeFire`, and a development signing key. Android requires a matching signer to update an installed copy, so a publisher-signed installation cannot accept this APK as an update. Original startup checks, sign-in, updates and network services still run as implemented by the original client. Use **Breakwater Offline** for the separately implemented local campaign.
+
+## Offline-only APK
+
 Breakwater is an independently implemented cover shooter based on the campaign rules found in 全民突击 (WeFire) 4.34.0. Install [the signed APK](downloads/Breakwater.apk) on Android 8.1 or newer with a current Android System WebView. Open **Campaign → Deploy → Deploy** to play the first mission. Solo play and bot matches work offline without an account. On Windows, you can also open `app/src/main/assets/game/operations.html` in a modern browser.
 
 ## Campaign and reference coverage

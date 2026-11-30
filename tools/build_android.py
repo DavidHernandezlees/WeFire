@@ -39,8 +39,7 @@ def java_tool(name):
     return tool
 
 
-def build(args):
-    sdk = sdk_path(args.sdk)
+def toolchain(sdk):
     platforms = [p for p in (sdk / "platforms").glob("android-*")
                  if re.fullmatch(r"android-\d+", p.name) and int(p.name[8:]) >= 35 and (p/"android.jar").is_file()]
     toolsets = [p for p in (sdk/"build-tools").iterdir() if re.fullmatch(r"\d+\.\d+\.\d+", p.name)]
@@ -51,6 +50,21 @@ def build(args):
     def android(name):
         ext = (".bat" if name in ("d8", "apksigner") else ".exe") if os.name == "nt" else ""
         return bt / (name + ext)
+    return platform, android
+
+
+def compile_game_dex(work, platform, android, min_api):
+    (work/"classes").mkdir()
+    (work/"dex").mkdir()
+    run(java_tool("javac"), "-encoding", "UTF-8", "-source", "8", "-target", "8",
+        "-classpath", platform, "-d", work/"classes", *sorted((MAIN/"java").rglob("*.java")))
+    run(android("d8"), "--lib", platform, "--min-api", min_api, "--output", work/"dex",
+        *sorted((work/"classes").rglob("*.class")))
+    return work/"dex/classes.dex"
+
+
+def build(args):
+    platform, android = toolchain(sdk_path(args.sdk))
     out = Path(args.out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     key = Path(args.keystore).expanduser().resolve()
@@ -61,8 +75,6 @@ def build(args):
             "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-dname", "CN=Breakwater Debug")
     with tempfile.TemporaryDirectory(prefix="build-", dir=out.parent) as tmp:
         w = Path(tmp)
-        (w/"classes").mkdir()
-        (w/"dex").mkdir()
         manifest = (MAIN/"AndroidManifest.xml").read_text(encoding="utf-8")
         manifest = manifest.replace("<manifest ", f'<manifest package="{APP}" ', 1)
         (w/"AndroidManifest.xml").write_text(manifest, encoding="utf-8")
@@ -70,14 +82,11 @@ def build(args):
         run(android("aapt2"), "link", "-I", platform, "--manifest", w/"AndroidManifest.xml",
             "--min-sdk-version", "27", "--target-sdk-version", "35", "--version-code", "3",
             "--version-name", "2.1", "-A", MAIN/"assets", "-o", w/"base.apk", w/"res.zip")
-        run(java_tool("javac"), "-encoding", "UTF-8", "-source", "8", "-target", "8",
-            "-classpath", platform, "-d", w/"classes", *sorted((MAIN/"java").rglob("*.java")))
-        run(android("d8"), "--lib", platform, "--min-api", "27", "--output", w/"dex",
-            *sorted((w/"classes").rglob("*.class")))
+        dex = compile_game_dex(w, platform, android, 27)
         with zipfile.ZipFile(w/"base.apk") as base, zipfile.ZipFile(w/"with-code.apk", "w") as apk:
             for entry in base.infolist():
                 apk.writestr(entry.filename, base.read(entry), compress_type=entry.compress_type)
-            apk.write(w/"dex/classes.dex", "classes.dex", compress_type=zipfile.ZIP_DEFLATED)
+            apk.write(dex, "classes.dex", compress_type=zipfile.ZIP_DEFLATED)
         run(android("zipalign"), "-f", "4", w/"with-code.apk", w/"aligned.apk")
         run(android("apksigner"), "sign", "--ks", key, "--ks-key-alias", "androiddebugkey",
             "--ks-pass", "pass:android", "--key-pass", "pass:android", "--v4-signing-enabled", "false",
